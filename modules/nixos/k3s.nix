@@ -1,6 +1,8 @@
 {
   config,
   inputs,
+  lib,
+  pkgs,
   ...
 }:
 # Fleet wiring for crann's k3s module (inputs.crann.modules.nixos.k3s), which
@@ -53,5 +55,66 @@ in
         ]
       else
         [ ];
+  };
+
+  # Nightly snapshot of the server's SQLite/kine datastore. `VACUUM INTO` takes
+  # a consistent copy while k3s keeps writing (14 s on tpi01's QLC SSD). The
+  # server directory without `db/` (token, tls, cred) goes alongside, which is
+  # what a restore onto a new server needs to keep every node's certificates.
+  # Two copies: /var/backups/k3s on the NVMe, and /srv/k3s-backups on the SD
+  # card, so one dead device doesn't take both. Seven of each are kept.
+  # Restore: stop k3s, replace db/state.db (delete -wal/-shm), start k3s.
+  systemd.services.k3s-datastore-backup = lib.mkIf isServer {
+    description = "Snapshot the k3s SQLite datastore";
+    after = [ "k3s.service" ];
+    path = [
+      pkgs.sqlite
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.gnutar
+      pkgs.gzip
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      Nice = 10;
+      IOSchedulingClass = "idle";
+      UMask = "0077";
+    };
+    script = ''
+      set -euo pipefail
+      server=/var/lib/rancher/k3s/server
+      primary=/var/backups/k3s
+      secondary=/srv/k3s-backups
+      ts=$(date -u +%Y%m%dT%H%M%SZ)
+      mkdir -p "$primary" "$secondary"
+
+      tmp="$primary/.state-$ts.db"
+      trap 'rm -f "$tmp"' EXIT
+      sqlite3 "$server/db/state.db" "VACUUM INTO '$tmp'"
+      check=$(sqlite3 "$tmp" 'PRAGMA integrity_check')
+      if [ "$check" != ok ]; then
+        echo "integrity_check failed: $check" >&2
+        exit 1
+      fi
+      gzip -c "$tmp" > "$primary/state-$ts.db.gz"
+      tar -czf "$primary/server-nodb-$ts.tar.gz" -C "$server" --exclude=./db .
+      cp "$primary/state-$ts.db.gz" "$primary/server-nodb-$ts.tar.gz" "$secondary/"
+
+      for dir in "$primary" "$secondary"; do
+        for prefix in state server-nodb; do
+          ls -1t "$dir/$prefix"-*.gz | tail -n +8 | xargs -r rm -f --
+        done
+      done
+      ls -l "$primary"
+    '';
+  };
+
+  systemd.timers.k3s-datastore-backup = lib.mkIf isServer {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 03:30:00";
+      RandomizedDelaySec = "15m";
+      Persistent = true;
+    };
   };
 }
