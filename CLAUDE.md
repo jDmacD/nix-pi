@@ -111,7 +111,10 @@ options under `crann.k3s.*`), and picks the k3s role from the hostname:
   `crann.k3s.extraFlags`: no traefik, no servicelb, `--flannel-backend=none`,
   `--disable-network-policy`, `--disable-kube-proxy` (networking is handed to
   Cilium), a `--tls-san` for `pi05.lan`, and kube-/system-reserved for the
-  control plane's own CPU and memory.
+  control plane's own CPU and memory. It also runs `k3s-datastore-backup`
+  nightly (03:30 + up to 15 min): `VACUUM INTO` of `state.db` plus the server
+  directory without `db/`, kept 7 deep in `/var/backups/k3s` (NVMe) and
+  `/srv/k3s-backups` (SD card).
 - **every other host** → `agent`, joining `https://pi05.lan:6443`. blueprint's picard and lwh-hotapril
   set the same address in their own `crann.k3s.serverAddr`.
 
