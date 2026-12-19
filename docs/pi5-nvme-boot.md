@@ -68,18 +68,40 @@ Steps, on the Pi itself (native aarch64, no cross-install):
    ```
    (`--disk main` overrides the by-id path, which only exists once the drive
    is on PCIe.)
-4. Drain the node (`kubectl drain pi04 --ignore-daemonsets --delete-emptydir-data`;
-   for CNPG, see the catalogue's CNPG notes first), then stop k3s:
-   `sudo systemctl stop k3s`.
-5. Mount the new root (`/dev/disk/by-partlabel/disk-main-root` → `/mnt`) and copy:
+   disko-install's "failed to decrypt secrets.yaml" is expected: the new root
+   has no host key yet (step 6 copies it).
+4. Mount the new root (`/dev/disk/by-partlabel/disk-main-root` → `/mnt`) and
+   copy `/var` **while the node still runs**, so the outage only needs a short
+   final pass. Skip the pods' volume mounts; the final pass takes what's left:
    ```bash
-   sudo rsync -aHAX --numeric-ids /var/ /mnt/var/
-   sudo cp -a /etc/ssh/ssh_host_* /etc/machine-id /mnt/etc/
-   sudo mkdir -p /mnt/etc/rancher && sudo cp -a /etc/rancher/node /mnt/etc/rancher/
+   sudo rsync -aHAX --numeric-ids -x --exclude=/lib/kubelet/pods/ /var/ /mnt/var/
    ```
-6. Power off. Put the new drive in the M.2 slot (980 PRO out), take the SD card
+   pi04 (2026-12-19): 138 GB, 1.24 M files in 11 min over USB 3; a second pass
+   took 2 min (mostly the file scan). rsync exits 23 on `failed to set times on
+   "/mnt/var/empty"`: NixOS makes `/var/empty` immutable, so that's harmless.
+5. Drain the node (`kubectl drain pi04 --ignore-daemonsets --delete-emptydir-data`;
+   for CNPG, switch a primary off the node first, see the catalogue's CNPG
+   notes), then stop k3s: `sudo systemctl stop k3s`. **Rook moves a mon away
+   after 10 min down** (pi04's `mon-e` became `mon-f` on tpi02 on 2026-12-19
+   after a 22 min outage). Harmless, but have the drive swap ready before the
+   drain if the mon should stay.
+6. Final copy, and the host identity. The SSH keys go in `/mnt/etc/ssh/`, not
+   `/mnt/etc/` (a single `cp` of keys and machine-id into `/mnt/etc/` put the
+   keys in the wrong place on pi04). Verify with `cmp`:
+   ```bash
+   sudo rsync -aHAX --numeric-ids -x --delete /var/ /mnt/var/
+   sudo mkdir -p /mnt/etc/ssh /mnt/etc/rancher
+   sudo cp -a /etc/ssh/ssh_host_* /mnt/etc/ssh/
+   sudo cp -a /etc/machine-id /mnt/etc/
+   sudo cp -a /etc/rancher/node /mnt/etc/rancher/
+   sudo cmp /etc/ssh/ssh_host_ed25519_key /mnt/etc/ssh/ssh_host_ed25519_key &&
+     sudo cmp /etc/rancher/node/password /mnt/etc/rancher/node/password &&
+     cmp /etc/machine-id /mnt/etc/machine-id && echo identity-ok
+   sudo umount /mnt
+   ```
+7. Power off. Put the new drive in the M.2 slot (980 PRO out), take the SD card
    out (keep it, labelled). Power on.
-7. Check: `findmnt /` (nvme0n1p2), `findmnt /boot/firmware` after `ls` on it,
+8. Check: `findmnt /` (nvme0n1p2), `findmnt /boot/firmware` after `ls` on it,
    `systemctl status k3s`, node Ready, `kubectl uncordon pi04`.
 
 **Rollback:** 980 PRO back in the M.2 slot, SD card back in. With NVMe still
