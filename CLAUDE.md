@@ -120,7 +120,11 @@ options under `crann.k3s.*`), and picks the k3s role from the hostname:
   control plane's own CPU and memory. It also runs `k3s-datastore-backup`
   nightly (03:30 + up to 15 min): `VACUUM INTO` of `state.db` plus the server
   directory without `db/`, kept 7 deep in `/var/backups/k3s` (NVMe) and
-  `/srv/k3s-backups` (SD card).
+  `/srv/k3s-backups` (SD card). Litestream replicates `state.db` continuously
+  to Hetzner (`s3://jtec/litestream/k3s`); k3s opens it through kine's
+  `litestream://` driver, which leaves WAL checkpoints to Litestream. Its S3
+  key is in `hosts/pi05/secrets.yaml` (pi05 and jmacdonald only). Restore
+  steps are in the module's comments.
 - **every other host** → `agent`, joining `https://pi05.lan:6443`. blueprint's picard and lwh-hotapril
   set the same address in their own `crann.k3s.serverAddr`.
 
