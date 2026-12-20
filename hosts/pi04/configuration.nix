@@ -1,7 +1,7 @@
 { ... }:
 {
   imports = [
-    ../../modules/nixos/profiles/pi5.nix
+    ../../modules/nixos/profiles/pi5-nvme.nix
     ./disk-configuration.nix
   ];
 

@@ -25,6 +25,7 @@ modules/nixos/
   k3s.nix                     # fleet wiring for crann's k3s module (role by hostname)
   profiles/pi4.nix            # module set for Raspberry Pi 4 hosts
   profiles/pi5.nix            # module set for Raspberry Pi 5 hosts (+ disko)
+  profiles/pi5-nvme.nix       # Pi 5 hosts that boot from NVMe (no sd-image)
   profiles/cm4.nix            # module set for CM4 hosts (tpiNN) (+ disko)
 hosts/
   secrets.yaml                # sops-encrypted fleet secrets (k3s token, ...)
@@ -55,7 +56,8 @@ by preference).
    (`profiles/pi4.nix` or `profiles/pi5.nix`), plus `./disk-configuration.nix`
    for NVMe/Pi 5 hosts.
 2. Add one line to `hosts/default.nix`: `piNN = mkHost "piNN";`.
-3. The host automatically gets a `.#piNN-sdImage` package.
+3. The host automatically gets a `.#piNN-sdImage` package (unless it boots from
+   NVMe via `profiles/pi5-nvme.nix`).
 
 ## Profiles
 
@@ -65,6 +67,10 @@ by preference).
   `disk-configuration.nix`. Leave out `raspberry-pi-5.page-size-16k`: it
   overlays jemalloc globally and forces ~95 source builds on worf per update
   (see the comment in `profiles/pi5.nix`).
+- **pi5-nvme** — `pi5` without `sd-image`, for Pi 5 hosts that boot from NVMe
+  (pi04 from 2026-12). The host's `disk-configuration.nix` declares `/` and
+  `/boot/firmware`; it gets no `*-sdImage` package. Needs `BOOT_ORDER=0xf416`
+  in the EEPROM. Swap procedure: `docs/pi5-nvme-boot.md`.
 - **cm4** — `raspberry-pi-4.base`, `sd-image`, `usb-gadget-ethernet`, plus
   `disko`. Used by the `tpiNN` (Turing Pi CM4) hosts, which declare their own
   `disk-configuration.nix`.

@@ -43,7 +43,8 @@ in
 {
   flake.nixosConfigurations = nixosConfigurations;
 
-  # Expose each host's SD image as a package, e.g. `nix build .#pi04-sdImage`.
+  # Expose each SD-booted host's SD image as a package, e.g. `nix build .#pi05-sdImage`.
+  # Hosts that boot from NVMe (profiles/pi5-nvme.nix) have none.
   # The images are aarch64 builds, so they only appear under the aarch64-linux
   # package set — build them on an aarch64 machine, a remote builder, or via
   # binfmt emulation on x86_64.
@@ -51,9 +52,9 @@ in
     { system, pkgs, ... }:
     lib.optionalAttrs (system == "aarch64-linux") {
       packages =
-        (lib.mapAttrs' (
-          name: cfg: lib.nameValuePair "${name}-sdImage" cfg.config.system.build.sdImage
-        ) nixosConfigurations)
+        (lib.mapAttrs' (name: cfg: lib.nameValuePair "${name}-sdImage" cfg.config.system.build.sdImage) (
+          lib.filterAttrs (_: cfg: cfg.config.system.build ? sdImage) nixosConfigurations
+        ))
         // {
           # `nix build` (or `.#default`) builds every host's system closure at
           # once — a quick "does the whole fleet still build?" target. Much
