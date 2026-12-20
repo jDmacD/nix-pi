@@ -1,6 +1,8 @@
 {
   config,
   inputs,
+  lib,
+  pkgs,
   ...
 }:
 # Fleet wiring for crann's k3s module (inputs.crann.modules.nixos.k3s), which
@@ -15,6 +17,7 @@
 let
   serverHost = "pi05";
   isServer = config.networking.hostName == serverHost;
+  datastore = "/var/lib/rancher/k3s/server/db/state.db";
 in
 {
   imports = [ inputs.crann.modules.nixos.k3s ];
@@ -50,8 +53,139 @@ in
           # left. Pods' cgroup is capped at allocatable (enforce: pods).
           "--kubelet-arg=kube-reserved=cpu=600m,memory=2816Mi"
           "--kubelet-arg=system-reserved=cpu=100m,memory=256Mi"
+          # The default sqlite datastore, opened through kine's `litestream`
+          # driver: the same file and parameters as k3s's default endpoint, but
+          # kine no longer checkpoints the WAL (at startup, after compaction, or
+          # SQLite's autocheckpoint) and skips its startup VACUUM, so Litestream
+          # (below) is the only process that checkpoints. Needs kine >= 0.16
+          # (k3s v1.35). With Litestream stopped, the WAL grows until it runs.
+          "--datastore-endpoint=litestream://${datastore}?_journal_mode=WAL&_busy_timeout=30000&_synchronous=NORMAL&_txlock=immediate&_stmt_cache_size=20&cache=shared"
         ]
       else
         [ ];
+  };
+
+  # Nightly snapshot of the server's SQLite/kine datastore. `VACUUM INTO` takes
+  # a consistent copy while k3s keeps writing (14 s on tpi01's QLC SSD). The
+  # server directory without `db/` (token, tls, cred) goes alongside, which is
+  # what a restore onto a new server needs to keep every node's certificates.
+  # Two copies: /var/backups/k3s on the NVMe, and /srv/k3s-backups on the SD
+  # card, so one dead device doesn't take both. Seven of each are kept.
+  # Litestream (below) keeps a continuous off-site copy; these are the local
+  # fallback and the only copy of the server directory.
+  # Restore: stop k3s and litestream, replace db/state.db (delete -wal/-shm),
+  # start k3s.
+  systemd.services.k3s-datastore-backup = lib.mkIf isServer {
+    description = "Snapshot the k3s SQLite datastore";
+    after = [ "k3s.service" ];
+    path = [
+      pkgs.sqlite
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.gnutar
+      pkgs.gzip
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      Nice = 10;
+      IOSchedulingClass = "idle";
+      UMask = "0077";
+    };
+    script = ''
+      set -euo pipefail
+      server=/var/lib/rancher/k3s/server
+      primary=/var/backups/k3s
+      secondary=/srv/k3s-backups
+      ts=$(date -u +%Y%m%dT%H%M%SZ)
+      mkdir -p "$primary" "$secondary"
+
+      tmp="$primary/.state-$ts.db"
+      trap 'rm -f "$tmp"' EXIT
+      sqlite3 "$server/db/state.db" "VACUUM INTO '$tmp'"
+      check=$(sqlite3 "$tmp" 'PRAGMA integrity_check')
+      if [ "$check" != ok ]; then
+        echo "integrity_check failed: $check" >&2
+        exit 1
+      fi
+      gzip -c "$tmp" > "$primary/state-$ts.db.gz"
+      tar -czf "$primary/server-nodb-$ts.tar.gz" -C "$server" --exclude=./db .
+      cp "$primary/state-$ts.db.gz" "$primary/server-nodb-$ts.tar.gz" "$secondary/"
+
+      for dir in "$primary" "$secondary"; do
+        for prefix in state server-nodb; do
+          ls -1t "$dir/$prefix"-*.gz | tail -n +8 | xargs -r rm -f --
+        done
+      done
+      ls -l "$primary"
+    '';
+  };
+
+  systemd.timers.k3s-datastore-backup = lib.mkIf isServer {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 03:30:00";
+      RandomizedDelaySec = "15m";
+      Persistent = true;
+    };
+  };
+
+  # Continuous off-site copy of the datastore: Litestream ships the WAL to
+  # Hetzner Object Storage (bucket `jtec`, prefix litestream/k3s), the same
+  # bucket and key as the catalogue's Litestream sidecars. Restoring needs only
+  # state.db and the k3s token: k3s keeps its CAs and keys in the datastore
+  # (bootstrap data, encrypted with the token), so the nightly server-dir tar
+  # above is a convenience, not a requirement.
+  # Restore (on the server, or a new one deployed from this flake):
+  #   systemctl stop k3s litestream
+  #   rm -f /var/lib/rancher/k3s/server/db/state.db*
+  #   set -a; . /run/secrets/litestream/env; set +a
+  #   litestream restore /var/lib/rancher/k3s/server/db/state.db
+  #   systemctl start k3s litestream
+  # (restore reads the replica from /etc/litestream.yml; -timestamp picks an
+  # earlier point within the retention.)
+  sops.secrets."litestream/env" = lib.mkIf isServer {
+    sopsFile = ../../hosts/${serverHost}/secrets.yaml;
+    owner = "root";
+    restartUnits = [ "litestream.service" ];
+  };
+
+  services.litestream = lib.mkIf isServer {
+    enable = true;
+    environmentFile = config.sops.secrets."litestream/env".path;
+    settings = {
+      # Metrics, loopback only: nothing scrapes the host yet.
+      addr = "127.0.0.1:9090";
+      # A daily snapshot kept for a week, as the catalogue's sidecars do
+      # (Litestream's default keeps 24 h).
+      snapshot = {
+        interval = "24h";
+        retention = "168h";
+      };
+      dbs = [
+        {
+          path = datastore;
+          replica = {
+            type = "s3";
+            bucket = "jtec";
+            path = "litestream/k3s";
+            endpoint = "https://hel1.your-objectstorage.com";
+            region = "hel1";
+          };
+        }
+      ];
+    };
+  };
+
+  systemd.services.litestream = lib.mkIf isServer {
+    after = [ "k3s.service" ];
+    # /etc/litestream.yml changes don't restart the unit on their own.
+    restartTriggers = [ config.environment.etc."litestream.yml".source ];
+    serviceConfig = {
+      # The datastore directory is root-only (0700), and Litestream writes its
+      # .state.db-litestream directory and checkpoints beside the database.
+      User = lib.mkForce "root";
+      Group = lib.mkForce "root";
+      RestartSec = 10;
+    };
   };
 }

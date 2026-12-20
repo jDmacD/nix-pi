@@ -12,6 +12,13 @@ keys:
   # jmacdonald's age key on picard (~/.config/sops/age/keys.txt), to edit uConsole-only secrets
   - &jmacdonald age18qj0jec3zd08uvyqs528zns4mh4vfy9eml0h5jn8nwftp8975fdqwsfe0t
 creation_rules:
+  # pi05-only secrets (Litestream's Hetzner S3 key for the k3s datastore):
+  # the k3s server and jmacdonald, not the rest of the fleet.
+  - path_regex: ^hosts\/pi05\/secrets.(yaml|json|env|ini)$
+    key_groups:
+    - age:
+      - *pi05
+      - *jmacdonald
   # uConsole-only secrets (the cluster admin kubeconfig): not shared with the Pis
   - path_regex: ^hosts\/uconsole\/secrets.(yaml|json|env|ini)$
     key_groups:
