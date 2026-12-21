@@ -153,7 +153,7 @@ in
     enable = true;
     environmentFile = config.sops.secrets."litestream/env".path;
     settings = {
-      # Metrics, loopback only: nothing scrapes the host yet.
+      # Metrics, loopback only: the host's Telegraf scrapes them (below).
       addr = "127.0.0.1:9090";
       # A daily snapshot kept for a week, as the catalogue's sidecars do
       # (Litestream's default keeps 24 h).
@@ -175,6 +175,28 @@ in
       ];
     };
   };
+
+  # Litestream's metrics into the `litestream` table, as the catalogue's pod
+  # sidecars report, so the Grafana rules (folder claude, group litestream)
+  # cover the datastore too: namespace "k3s" stands in for a pod's namespace.
+  services.telegraf.extraConfig.inputs.prometheus = lib.mkIf isServer [
+    {
+      urls = [ "http://127.0.0.1:9090/metrics" ];
+      metric_version = 2;
+      name_override = "litestream";
+      fieldinclude = [ "litestream_*" ];
+      fieldexclude = [ "*_bucket" ];
+      tags.namespace = "k3s";
+      taginclude = [
+        "namespace"
+        "db"
+        "operation"
+        "replica_type"
+        "code"
+        "status"
+      ];
+    }
+  ];
 
   systemd.services.litestream = lib.mkIf isServer {
     after = [ "k3s.service" ];

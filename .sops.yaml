@@ -12,6 +12,21 @@ keys:
   # jmacdonald's age key on picard (~/.config/sops/age/keys.txt), to edit uConsole-only secrets
   - &jmacdonald age18qj0jec3zd08uvyqs528zns4mh4vfy9eml0h5jn8nwftp8975fdqwsfe0t
 creation_rules:
+  # The Telegraf TimescaleDB password (modules/nixos/telegraf.nix): every
+  # cluster Pi and jmacdonald, so it can be edited from picard.
+  - path_regex: ^hosts\/telegraf.(yaml|json|env|ini)$
+    key_groups:
+    - age:
+      - *pi01
+      - *pi02
+      - *pi03
+      - *pi04
+      - *pi05
+      - *tpi01
+      - *tpi02
+      - *tpi03
+      - *tpi04
+      - *jmacdonald
   # pi05-only secrets (Litestream's Hetzner S3 key for the k3s datastore):
   # the k3s server and jmacdonald, not the rest of the fleet.
   - path_regex: ^hosts\/pi05\/secrets.(yaml|json|env|ini)$
