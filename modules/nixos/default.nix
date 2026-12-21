@@ -7,6 +7,7 @@
     ./ssh.nix
     ./sops.nix
     ./k3s.nix
+    ./telegraf.nix
     ./users.nix
   ];
   system.stateVersion = lib.mkDefault "25.05";
