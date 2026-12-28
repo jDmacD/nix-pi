@@ -86,7 +86,7 @@
           inputs'.deploy-rs.packages.default
         ];
         text = ''
-          deploy --skip-checks --targets .#pi04 .#pi05
+          deploy --targets .#pi04 .#pi05
           deploy --skip-checks --targets .#tpi04 .#tpi03 .#tpi02 .#tpi01
         '';
       };
