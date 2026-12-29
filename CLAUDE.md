@@ -23,7 +23,6 @@ modules/nixos/
   users.nix                   # user accounts + authorized keys
   sops.nix                    # sops-nix module + default secrets file
   k3s.nix                     # fleet wiring for crann's k3s module (role by hostname)
-  profiles/pi4.nix            # module set for Raspberry Pi 4 hosts
   profiles/pi5.nix            # module set for Raspberry Pi 5 hosts (+ disko)
   profiles/pi5-nvme.nix       # Pi 5 hosts that boot from NVMe (no sd-image)
   profiles/cm4.nix            # module set for CM4 hosts (tpiNN) (+ disko)
@@ -53,7 +52,7 @@ by preference).
 ### Adding a host
 
 1. Create `hosts/piNN/configuration.nix` importing the right profile
-   (`profiles/pi4.nix` or `profiles/pi5.nix`), plus `./disk-configuration.nix`
+   (`profiles/pi5.nix` or `profiles/cm4.nix`), plus `./disk-configuration.nix`
    for NVMe/Pi 5 hosts.
 2. Add one line to `hosts/default.nix`: `piNN = mkHost "piNN";`.
 3. The host automatically gets a `.#piNN-sdImage` package (unless it boots from
@@ -61,7 +60,6 @@ by preference).
 
 ## Profiles
 
-- **pi4** — `raspberry-pi-4.base`, `sd-image`, `usb-gadget-ethernet`.
 - **pi5** — `raspberry-pi-5.base`, `sd-image`, `usb-gadget-ethernet`, plus
   `disko`. Pi 5 hosts declare an NVMe layout in their own
   `disk-configuration.nix`. Leave out `raspberry-pi-5.page-size-16k`: it

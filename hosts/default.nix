@@ -28,9 +28,6 @@ let
   };
 
   nixosConfigurations = {
-    pi01 = mkHost "pi01";
-    pi02 = mkHost "pi02";
-    pi03 = mkHost "pi03";
     pi04 = mkHost "pi04";
     pi05 = mkHost "pi05";
     tpi01 = mkHost "tpi01";

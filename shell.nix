@@ -2,7 +2,7 @@
   perSystem =
     { pkgs, inputs', ... }:
     let
-      # Builds the fleet's kernels (pi01 = Pi 4 and CM4 hosts, pi04 = Pi 5,
+      # Builds the fleet's kernels (pi04 = Pi 5,
       # uconsole) with their module trees (kernel modules + zfs-kernel), all
       # in one `nix build` so they run side by side, and copies them to the
       # private S3 cache that picard substitutes from (blueprint's
@@ -28,9 +28,9 @@
           if [ "''${NO_UPDATE:-0}" = 0 ]; then
             nix flake update --accept-flake-config
           fi
-          # HOSTS: one per kernel (pi01 = Pi 4 + CM4, pi04 = Pi 5).
+          # HOSTS: one per kernel (pi04 = Pi 5).
           attrs=()
-          for h in ''${HOSTS:-pi01 pi04 uconsole}; do
+          for h in ''${HOSTS:-pi04 uconsole}; do
             attrs+=(".#nixosConfigurations.$h.config.system.build.kernel"
                     ".#nixosConfigurations.$h.config.system.modulesTree")
           done
@@ -86,8 +86,7 @@
           inputs'.deploy-rs.packages.default
         ];
         text = ''
-          deploy --targets .#pi01 .#pi02 .#pi03
-          deploy --skip-checks --targets .#pi04 .#pi05
+          deploy --targets .#pi04 .#pi05
           deploy --skip-checks --targets .#tpi04 .#tpi03 .#tpi02 .#tpi01
         '';
       };
