@@ -1,7 +1,4 @@
 keys:
-  - &pi01 age1twx77345dcp02uf4hysxg7xu9tk6nya87mgvpjs28l4vx29emsqshf9npz
-  - &pi02 age1re5axnlmdaafldlzdk8ksq8ka7pnptpwuaj5rqdc2w4p02x6wqys39fhhh
-  - &pi03 age1y0gxel6tfdtxx7rl3asyzg3sqxauevgej0angu20ppqxw5uwpf7sz8mej6
   - &pi04 age164h7c8h3daax52exq9rw2lt2s92uyy8ycspygu3e5px8nv857qrqggd53e
   - &pi05 age1w4m9tt3zxkwqg204nccpc08yqd7t2pm2d7w9k3mjmh4e3x7wsg5sk7asv7
   - &tpi01 age1g26wlf79vqr7ss922p7v56jskzlwem43ec6h9tu2t965gwgw89dqwdr445
@@ -17,9 +14,6 @@ creation_rules:
   - path_regex: ^hosts\/telegraf.(yaml|json|env|ini)$
     key_groups:
     - age:
-      - *pi01
-      - *pi02
-      - *pi03
       - *pi04
       - *pi05
       - *tpi01
@@ -43,9 +37,6 @@ creation_rules:
   - path_regex: ^hosts\/secrets.(yaml|json|env|ini)$
     key_groups:
     - age:
-      - *pi01
-      - *pi02
-      - *pi03
       - *pi04
       - *pi05
       - *tpi01
@@ -53,6 +44,6 @@ creation_rules:
       - *tpi03
       - *tpi04
       - *uconsole
-# nix-shell -p ssh-to-age --run 'ssh-keyscan pi01.lan | ssh-to-age'
+# nix-shell -p ssh-to-age --run 'ssh-keyscan pi04.lan | ssh-to-age'
 # export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt
 # nix-shell -p sops --run "sops updatekeys nix/hosts/secrets.yaml"
